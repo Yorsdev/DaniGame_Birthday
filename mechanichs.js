@@ -596,13 +596,18 @@
       const gameState = {
         screen: "start",
         paused: false,
-        autoFire: true, // Activo por defecto para facilidad total en celular
+        autoFire: false, // desactivado por defecto para facilidad total en celular
         time: 0,
         kills: 0,
         level: 1,
         maxLevel: 16,
         xp: 0,
-        xpNext: 42,
+        xpNext: 200,
+        lightningCharge: 0,
+        lightningDuration: 0,
+        lightningStrikeTimer: 0,
+        fireBeamCharge: 0,
+        manualAimTimer: 0,
         frenzy: false,
         phase: "explore",
         gauntletWave: 0,
@@ -654,8 +659,18 @@
       let crates = [];
       let particles = [];
       let floatingTexts = [];
+      let lightningBolts = [];
+      let fireBeamEffects = [];
       let pillars = [];
       let boss = null;
+      const LIGHTNING_CHARGE_MAX = 100;
+      const LIGHTNING_RADIUS = 380;
+      const LIGHTNING_DURATION = 3;
+      const FIRE_BEAM_CHARGE_MAX = 100;
+      const FIRE_BEAM_CHARGE_PER_ZOMBIE = 10;
+      const FIRE_BEAM_RANGE = 1100;
+      const FIRE_BEAM_WIDTH = 64;
+      const FIRE_BEAM_DAMAGE = 420;
 
       // Vista previa animada en pantalla de inicio
       (function drawStartPreview() {
@@ -792,6 +807,7 @@
               aimStick.dx = vx / dist;
               aimStick.dy = vy / dist;
               player.aimAngle = Math.atan2(vy, vx);
+              gameState.manualAimTimer = 2;
             }
             aimStick.firing = true;
           }
@@ -838,6 +854,7 @@
             mouse.y - canvas.height / 2,
             mouse.x - canvas.width / 2,
           );
+          gameState.manualAimTimer = 2;
         }
       });
       canvas.addEventListener("mousedown", (e) => {
@@ -855,7 +872,7 @@
         {
           id: "fire_ring",
           icon: "🔥",
-          title: "Aro de Fuego Infernal",
+          title: "Aro de Fuego ED-209",
           maxLvl: 5,
           desc: "Genera un anillo giratorio de llamas alrededor del ED-209 que incinera zombies.",
           apply: () => {
@@ -1097,7 +1114,7 @@
 
         showAnnouncement(
           "🎂 EDAD: 16 AÑOS • ¡FRENESÍ! 🔥",
-          "¡Eres imparable! Sobrevive a 4 oleadas de 50 zombies evolucionados",
+          "Cada zombie morado carga tu rayo de fuego. ¡Sobrevive a 4 oleadas!",
           "#ef4444",
           3400,
         );
@@ -1110,7 +1127,10 @@
         if (gameState.xp >= gameState.xpNext) {
           gameState.xp -= gameState.xpNext;
           gameState.level++;
-          gameState.xpNext = Math.round(42 + gameState.level * 20);
+          const levelProgress = gameState.level - 1;
+          gameState.xpNext = Math.round(
+            200 + levelProgress * 30 + levelProgress ** 2 * 3,
+          );
 
           if (gameState.level >= 16) {
             triggerLevel16Frenzy();
@@ -1124,7 +1144,7 @@
       // --------------------------------------------------------------------------
       // 6. GENERACIÓN DE ZOMBIES DENSOS Y BOSS FINAL DE 6 BRAZOS
       // --------------------------------------------------------------------------
-      function spawnZombie(forceEvolved = false) {
+      function spawnZombie(forceEvolved = false, bossMinion = false) {
         const angle = Math.random() * Math.PI * 2;
         const dist = Math.max(canvas.width, canvas.height) * 0.58 + 70;
         const zx = Math.max(
@@ -1151,6 +1171,8 @@
             attackInterval: 0.62,
             variant: "evolved",
             xpValue: 0,
+            bossMinion,
+            fuseTimer: bossMinion ? 0.8 : 0,
             hitFlash: 0,
           });
         } else {
@@ -1245,7 +1267,7 @@
         document.getElementById("boss-hud").style.display = "block";
         showAnnouncement(
           "👹 ¡JEFE FINAL: ABOMINACIÓN DE 6 BRAZOS! 👹",
-          "Resistencia colosal • Esquiva su aliento ígneo (3s) y espinas (7s)",
+          "Esquiva su aliento, las espinas y los 3 esbirros explosivos",
           "#f87171",
           3400,
         );
@@ -1314,6 +1336,120 @@
         gameState.shakeIntensity = intensity;
       }
 
+      function createLightningBolt(x, y) {
+        const startX = x + (Math.random() - 0.5) * 90;
+        const startY = y - 190;
+        const points = [{ x: startX, y: startY }];
+
+        for (let i = 1; i < 6; i++) {
+          const progress = i / 6;
+          points.push({
+            x: startX + (x - startX) * progress + (Math.random() - 0.5) * 42,
+            y: startY + (y - startY) * progress,
+          });
+        }
+        points.push({ x, y });
+        lightningBolts.push({ points, life: 0.24, maxLife: 0.24 });
+      }
+
+      function activateLightning() {
+        if (
+          gameState.screen !== "playing" ||
+          gameState.paused ||
+          gameState.lightningCharge < LIGHTNING_CHARGE_MAX ||
+          gameState.lightningDuration > 0
+        ) {
+          return;
+        }
+
+        gameState.lightningCharge = 0;
+        gameState.lightningDuration = LIGHTNING_DURATION;
+        gameState.lightningStrikeTimer = 0;
+        audio.sfxExplosion();
+        triggerShake(0.35, 6);
+        addFloatingText(
+          player.x,
+          player.y - 36,
+          "TORMENTA ELÉCTRICA",
+          "#38bdf8",
+          15,
+        );
+        updateHUD();
+      }
+
+      function activateFireBeam() {
+        if (
+          gameState.screen !== "playing" ||
+          gameState.paused ||
+          (gameState.phase !== "gauntlet" && gameState.phase !== "boss") ||
+          gameState.fireBeamCharge < FIRE_BEAM_CHARGE_MAX
+        ) {
+          return;
+        }
+
+        gameState.fireBeamCharge = 0;
+        const angle = player.aimAngle;
+        const dirX = Math.cos(angle);
+        const dirY = Math.sin(angle);
+        fireBeamEffects.push({
+          x: player.x,
+          y: player.y,
+          angle,
+          range: FIRE_BEAM_RANGE,
+          width: FIRE_BEAM_WIDTH,
+          life: 0.28,
+          maxLife: 0.28,
+        });
+        audio.sfxExplosion();
+        triggerShake(0.18, 5);
+        addFloatingText(
+          player.x,
+          player.y - 42,
+          "RAYO DE FUEGO",
+          "#f97316",
+          15,
+        );
+
+        for (let i = zombies.length - 1; i >= 0; i--) {
+          const z = zombies[i];
+          const dx = z.x - player.x;
+          const dy = z.y - player.y;
+          const along = dx * dirX + dy * dirY;
+          const across = Math.abs(dx * dirY - dy * dirX);
+          if (
+            along >= 0 &&
+            along <= FIRE_BEAM_RANGE &&
+            across <= FIRE_BEAM_WIDTH / 2 + z.radius
+          ) {
+            z.hp -= FIRE_BEAM_DAMAGE;
+            z.hitFlash = 0.18;
+            spawnParticles(z.x, z.y, "#f97316", 16, 190);
+            if (z.hp <= 0) killZombie(i);
+          }
+        }
+
+        if (boss) {
+          const dx = boss.x - player.x;
+          const dy = boss.y - player.y;
+          const along = dx * dirX + dy * dirY;
+          const across = Math.abs(dx * dirY - dy * dirX);
+          if (
+            along >= 0 &&
+            along <= FIRE_BEAM_RANGE &&
+            across <= FIRE_BEAM_WIDTH / 2 + boss.radius
+          ) {
+            boss.hp -= FIRE_BEAM_DAMAGE;
+            boss.hitFlash = 0.18;
+            spawnParticles(boss.x, boss.y, "#f97316", 24, 220);
+            if (boss.hp <= 0) {
+              defeatBoss();
+              return;
+            }
+          }
+        }
+        updateHUD();
+      }
+
       // --------------------------------------------------------------------------
       // 8. BUCLE DE ACTUALIZACIÓN (UPDATE LOOP)
       // --------------------------------------------------------------------------
@@ -1338,6 +1474,9 @@
 
         if (gameState.shakeTime > 0) gameState.shakeTime -= dt;
         if (player.invulnTimer > 0) player.invulnTimer -= dt;
+        if (gameState.manualAimTimer > 0) {
+          gameState.manualAimTimer = Math.max(0, gameState.manualAimTimer - dt);
+        }
 
         if (player.shieldMax > 0 && player.shieldHp < player.shieldMax) {
           if (player.shieldRegenTimer > 0) {
@@ -1530,7 +1669,12 @@
         }
 
         // Auto-apuntado al enemigo más cercano
-        if (gameState.autoFire && !aimStick.active && !mouse.down) {
+        if (
+          gameState.autoFire &&
+          !aimStick.active &&
+          !mouse.down &&
+          gameState.manualAimTimer <= 0
+        ) {
           let nearest = null;
           let minDist = 540;
           for (const z of zombies) {
@@ -1637,6 +1781,13 @@
               spawnFinalBoss();
             }
           }
+        } else if (gameState.phase === "boss") {
+          spawnTimer -= dt;
+          const waveZombieCount = zombies.filter((z) => !z.bossMinion).length;
+          if (spawnTimer <= 0 && waveZombieCount < 45) {
+            spawnTimer = 0.24;
+            spawnZombie(true);
+          }
         }
 
         // Misiles
@@ -1708,6 +1859,7 @@
         }
 
         // Zombies
+        let minionExplosionDamage = 0;
         for (let i = zombies.length - 1; i >= 0; i--) {
           const z = zombies[i];
           if (z.hitFlash > 0) z.hitFlash -= dt;
@@ -1722,7 +1874,29 @@
             z.y += (dy / dist) * z.speed * dt;
           }
 
-          if (player.shieldHp > 0 && dist < player.radius + z.radius + 14) {
+          if (z.bossMinion) {
+            if (dist <= 180) {
+              z.fuseTimer -= dt;
+              if (z.fuseTimer <= 0) {
+                spawnParticles(z.x, z.y, "#f97316", 28, 230);
+                spawnParticles(z.x, z.y, "#fbbf24", 18, 180);
+                triggerShake(0.18, 5);
+                if (dist <= 150 + player.radius) {
+                  minionExplosionDamage += Math.round(player.maxHp * 0.12);
+                }
+                killZombie(i);
+                continue;
+              }
+            } else {
+              z.fuseTimer = Math.min(0.8, z.fuseTimer + dt * 1.5);
+            }
+          }
+
+          if (
+            !z.bossMinion &&
+            player.shieldHp > 0 &&
+            dist < player.radius + z.radius + 14
+          ) {
             z.hp -= 35 * dt;
             if (z.hp <= 0) {
               killZombie(i);
@@ -1730,10 +1904,24 @@
             }
           }
 
-          if (dist < player.radius + z.radius + 4 && z.attackCooldown <= 0) {
+          if (
+            !z.bossMinion &&
+            dist < player.radius + z.radius + 4 &&
+            z.attackCooldown <= 0
+          ) {
             z.attackCooldown = z.attackInterval;
             damagePlayer(z.damage);
           }
+        }
+
+        if (minionExplosionDamage > 0) {
+          const damagePct = Math.round(
+            (minionExplosionDamage / player.maxHp) * 100,
+          );
+          damagePlayer(
+            minionExplosionDamage,
+            `-${damagePct}% VIDA (ESBIRROS)`,
+          );
         }
 
         // Gemas XP
@@ -1748,8 +1936,56 @@
           }
           if (dist < player.radius + 10) {
             audio.sfxXp();
+            if (g.val >= 28 && gameState.lightningDuration <= 0) {
+              const chargeGain = g.val >= 48 ? 50 : 25;
+              gameState.lightningCharge = Math.min(
+                LIGHTNING_CHARGE_MAX,
+                gameState.lightningCharge + chargeGain,
+              );
+            }
             gainXp(g.val);
             xpGems.splice(i, 1);
+            updateHUD();
+          }
+        }
+
+        if (gameState.lightningDuration > 0) {
+          gameState.lightningDuration = Math.max(
+            0,
+            gameState.lightningDuration - dt,
+          );
+          if (gameState.lightningDuration > 0) {
+            gameState.lightningStrikeTimer -= dt;
+            if (gameState.lightningStrikeTimer <= 0) {
+              gameState.lightningStrikeTimer = 0.24;
+              let hitCount = 0;
+
+              for (let i = zombies.length - 1; i >= 0; i--) {
+                const z = zombies[i];
+                if (
+                  Math.hypot(z.x - player.x, z.y - player.y) <=
+                  LIGHTNING_RADIUS
+                ) {
+                  createLightningBolt(z.x, z.y);
+                  killZombie(i);
+                  hitCount++;
+                }
+              }
+
+              if (hitCount === 0) {
+                const angle = Math.random() * Math.PI * 2;
+                const distance = Math.random() * LIGHTNING_RADIUS;
+                createLightningBolt(
+                  player.x + Math.cos(angle) * distance,
+                  player.y + Math.sin(angle) * distance,
+                );
+              } else {
+                triggerShake(0.1, 3);
+              }
+              updateHUD();
+            }
+          } else {
+            updateHUD();
           }
         }
 
@@ -1769,9 +2005,12 @@
           }
 
           boss.minionTimer -= dt;
-          if (boss.minionTimer <= 0 && zombies.length < 18) {
+          if (boss.minionTimer <= 0) {
             boss.minionTimer = 8.5;
-            for (let m = 0; m < 4; m++) spawnZombie(true);
+            const activeMinions = zombies.filter((z) => z.bossMinion).length;
+            for (let m = activeMinions; m < 3; m++) {
+              spawnZombie(true, true);
+            }
           }
 
           // Fuego cada 3.0s -> 15% vida
@@ -1865,6 +2104,16 @@
           if (p.life <= 0) particles.splice(i, 1);
         }
 
+        for (let i = lightningBolts.length - 1; i >= 0; i--) {
+          lightningBolts[i].life -= dt;
+          if (lightningBolts[i].life <= 0) lightningBolts.splice(i, 1);
+        }
+
+        for (let i = fireBeamEffects.length - 1; i >= 0; i--) {
+          fireBeamEffects[i].life -= dt;
+          if (fireBeamEffects[i].life <= 0) fireBeamEffects.splice(i, 1);
+        }
+
         for (let i = floatingTexts.length - 1; i >= 0; i--) {
           const ft = floatingTexts[i];
           ft.y -= 34 * dt;
@@ -1892,6 +2141,17 @@
           );
         } else if (z.xpValue > 0) {
           xpGems.push({ x: z.x, y: z.y, val: z.xpValue });
+        }
+
+        if (
+          (gameState.phase === "gauntlet" || gameState.phase === "boss") &&
+          z.variant === "evolved" &&
+          !z.bossMinion
+        ) {
+          gameState.fireBeamCharge = Math.min(
+            FIRE_BEAM_CHARGE_MAX,
+            gameState.fireBeamCharge + FIRE_BEAM_CHARGE_PER_ZOMBIE,
+          );
         }
 
         zombies.splice(index, 1);
@@ -2056,7 +2316,16 @@
         for (const g of xpGems) {
           const sx = g.x - camX;
           const sy = g.y - camY;
-          ctx.fillStyle = "#10b981";
+          ctx.fillStyle =
+            g.val >= 48
+              ? "#fbbf24"
+              : g.val >= 28
+                ? "#c084fc"
+                : g.val >= 20
+                  ? "#60a5fa"
+                  : g.val >= 18
+                    ? "#22d3ee"
+                    : "#34d399";
           ctx.beginPath();
           ctx.moveTo(sx, sy - 6);
           ctx.lineTo(sx + 5, sy);
@@ -2087,6 +2356,25 @@
           );
           ctx.fill();
 
+          if (
+            z.bossMinion &&
+            Math.hypot(z.x - player.x, z.y - player.y) <= 180
+          ) {
+            const fuseProgress = 1 - z.fuseTimer / 0.8;
+            ctx.strokeStyle =
+              fuseProgress > 0.65 ? "#fef08a" : "rgba(249, 115, 22, 0.85)";
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(
+              sx,
+              sy,
+              z.radius + 12 + Math.sin(gameState.time * 18) * 3,
+              0,
+              Math.PI * 2,
+            );
+            ctx.stroke();
+          }
+
           let sprite = Sprites.zombieNormal;
           if (z.variant === "cone") sprite = Sprites.zombieCone;
           else if (z.variant === "bucket") sprite = Sprites.zombieBucket;
@@ -2104,6 +2392,28 @@
             ctx.fillStyle = "rgba(255,255,255,0.6)";
             ctx.fillRect(-sw / 2, -sh / 2, sw, sh);
           }
+          ctx.restore();
+        }
+
+        for (const bolt of lightningBolts) {
+          ctx.save();
+          ctx.globalAlpha = bolt.life / bolt.maxLife;
+          ctx.beginPath();
+          bolt.points.forEach((point, index) => {
+            const sx = point.x - camX;
+            const sy = point.y - camY;
+            if (index === 0) ctx.moveTo(sx, sy);
+            else ctx.lineTo(sx, sy);
+          });
+          ctx.strokeStyle = "#38bdf8";
+          ctx.lineWidth = 7;
+          ctx.shadowColor = "#38bdf8";
+          ctx.shadowBlur = 16;
+          ctx.stroke();
+          ctx.strokeStyle = "#fef08a";
+          ctx.lineWidth = 2.5;
+          ctx.shadowBlur = 0;
+          ctx.stroke();
           ctx.restore();
         }
 
@@ -2151,7 +2461,7 @@
         ctx.ellipse(px, py + 27, 24, 8, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        // ARO DE FUEGO INFERNAL GIRATORIO
+        // ARO DE FUEGO ED-209 GIRATORIO
         if (player.fireRingLevel > 0) {
           const ringRadius = 56 + player.fireRingLevel * 12;
           const fireBalls = 5 + player.fireRingLevel * 2;
@@ -2260,6 +2570,34 @@
             ctx.fillStyle = "#fbbf24";
             ctx.fillRect(dx - 2, dy - 2, 4, 4);
           }
+        }
+
+        for (const beam of fireBeamEffects) {
+          const startX = beam.x - camX;
+          const startY = beam.y - camY;
+          const endX = startX + Math.cos(beam.angle) * beam.range;
+          const endY = startY + Math.sin(beam.angle) * beam.range;
+
+          ctx.save();
+          ctx.globalAlpha = beam.life / beam.maxLife;
+          ctx.lineCap = "round";
+          ctx.shadowColor = "#f97316";
+          ctx.shadowBlur = 20;
+          ctx.strokeStyle = "#ea580c";
+          ctx.lineWidth = beam.width;
+          ctx.beginPath();
+          ctx.moveTo(startX, startY);
+          ctx.lineTo(endX, endY);
+          ctx.stroke();
+          ctx.shadowBlur = 8;
+          ctx.strokeStyle = "#fbbf24";
+          ctx.lineWidth = beam.width * 0.62;
+          ctx.stroke();
+          ctx.shadowBlur = 0;
+          ctx.strokeStyle = "#fff7ed";
+          ctx.lineWidth = beam.width * 0.28;
+          ctx.stroke();
+          ctx.restore();
         }
 
         // 6. Misiles
@@ -2397,7 +2735,9 @@
               );
         document.getElementById("xp-bar").style.width = xpPct + "%";
         document.getElementById("xp-text").textContent =
-          gameState.level >= 16 ? "FRENESÍ MÁXIMO" : `EXP ${xpPct}%`;
+          gameState.level >= 16
+            ? "FRENESÍ MÁXIMO"
+            : `EXP ${gameState.xp}/${gameState.xpNext}`;
 
         const lvlEl = document.getElementById("lvl-badge");
         lvlEl.textContent =
@@ -2408,6 +2748,48 @@
 
         document.getElementById("kills-badge").textContent =
           `💀 ${gameState.kills}`;
+
+        const lightningPct = Math.round(gameState.lightningCharge);
+        const lightningActive = gameState.lightningDuration > 0;
+        const lightningReady =
+          lightningPct >= LIGHTNING_CHARGE_MAX && !lightningActive;
+        document.getElementById("lightning-charge-bar").style.width =
+          `${lightningPct}%`;
+        document.getElementById("lightning-charge-label").textContent =
+          lightningActive
+            ? `TORMENTA ${gameState.lightningDuration.toFixed(1)}s`
+            : lightningReady
+              ? "RAYO LISTO"
+              : `RAYO ${lightningPct}%`;
+        const lightningButton = document.getElementById("btn-lightning");
+        lightningButton.disabled = !lightningReady;
+        lightningButton.classList.toggle("ready", lightningReady);
+        lightningButton.classList.toggle("active", lightningActive);
+        lightningButton.setAttribute(
+          "aria-label",
+          lightningActive
+            ? `Tormenta eléctrica activa ${gameState.lightningDuration.toFixed(1)} segundos`
+            : `Habilidad de rayos, carga ${lightningPct} por ciento`,
+        );
+
+        const showFireBeam =
+          gameState.phase === "gauntlet" || gameState.phase === "boss";
+        document
+          .getElementById("fire-beam-control")
+          .classList.toggle("hidden", !showFireBeam);
+        const fireBeamPct = Math.round(gameState.fireBeamCharge);
+        const fireBeamReady = fireBeamPct >= FIRE_BEAM_CHARGE_MAX;
+        document.getElementById("fire-beam-charge-bar").style.width =
+          `${fireBeamPct}%`;
+        document.getElementById("fire-beam-charge-label").textContent =
+          fireBeamReady ? "FUEGO LISTO" : `FUEGO ${fireBeamPct}%`;
+        const fireBeamButton = document.getElementById("btn-fire-beam");
+        fireBeamButton.disabled = !fireBeamReady || !showFireBeam;
+        fireBeamButton.classList.toggle("ready", fireBeamReady);
+        fireBeamButton.setAttribute(
+          "aria-label",
+          `Rayo de fuego, carga ${fireBeamPct} por ciento`,
+        );
 
         const wTitle = document.getElementById("wave-title");
         const wSub = document.getElementById("wave-sub");
@@ -2589,7 +2971,12 @@
         gameState.kills = 0;
         gameState.level = 1;
         gameState.xp = 0;
-        gameState.xpNext = 42;
+        gameState.xpNext = 200;
+        gameState.lightningCharge = 0;
+        gameState.lightningDuration = 0;
+        gameState.lightningStrikeTimer = 0;
+        gameState.fireBeamCharge = 0;
+        gameState.manualAimTimer = 0;
         gameState.frenzy = false;
         gameState.phase = "explore";
         gameState.gauntletWave = 0;
@@ -2619,6 +3006,8 @@
         crates = [];
         particles = [];
         floatingTexts = [];
+        lightningBolts = [];
+        fireBeamEffects = [];
         boss = null;
 
         generateWorldObstacles();
@@ -2702,6 +3091,9 @@
         const muted = audio.toggleMute();
         btn.textContent = muted ? "🔇" : "🔊";
       });
+
+      bindTap(document.getElementById("btn-lightning"), activateLightning);
+      bindTap(document.getElementById("btn-fire-beam"), activateFireBeam);
 
       bindTap(document.getElementById("btn-translate"), () => {
         const btn = document.getElementById("btn-translate");

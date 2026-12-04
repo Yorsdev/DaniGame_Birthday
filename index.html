@@ -63,7 +63,7 @@
             <div class="bar-wrapper" style="height: 10px">
               <div id="xp-bar" class="bar-fill"></div>
               <div id="xp-text" class="bar-label" style="font-size: 8px">
-                EXP 0%
+                EXP 0/200
               </div>
             </div>
           </div>
@@ -73,6 +73,46 @@
               🎯 AUTO: ON
             </button>
             <button id="btn-audio" class="icon-btn">🔊</button>
+          </div>
+        </div>
+
+        <div id="ability-controls" class="ability-controls">
+          <div id="lightning-control" class="ability-control">
+            <div class="ability-meter">
+              <div
+                id="lightning-charge-bar"
+                class="ability-charge-bar lightning-charge-bar"
+              ></div>
+              <span id="lightning-charge-label">RAYO 0%</span>
+            </div>
+            <button
+              id="btn-lightning"
+              class="ability-button lightning-button"
+              type="button"
+              aria-label="Habilidad de rayos, carga 0 por ciento"
+              disabled
+            >
+              ⚡
+            </button>
+          </div>
+
+          <div id="fire-beam-control" class="ability-control hidden">
+            <div class="ability-meter fire-beam-meter">
+              <div
+                id="fire-beam-charge-bar"
+                class="ability-charge-bar fire-beam-charge-bar"
+              ></div>
+              <span id="fire-beam-charge-label">FUEGO 0%</span>
+            </div>
+            <button
+              id="btn-fire-beam"
+              class="ability-button fire-beam-button"
+              type="button"
+              aria-label="Rayo de fuego, carga 0 por ciento"
+              disabled
+            >
+              🔥
+            </button>
           </div>
         </div>
 
@@ -215,6 +255,14 @@
             <div style="margin-top: 4px">
               💻 <strong>PC:</strong> WASD/Flechas mueven • Ratón apunta y
               dispara.
+            </div>
+            <div style="margin-top: 8px; color: #e2e8f0">
+              <strong>Gemas XP:</strong>
+              <span style="color: #34d399">■ 12</span>
+              <span style="color: #22d3ee">■ 18</span>
+              <span style="color: #60a5fa">■ 20</span>
+              <span style="color: #c084fc">■ 28</span>
+              <span style="color: #fbbf24">■ 48 XP</span>
             </div>
           </div>
 
