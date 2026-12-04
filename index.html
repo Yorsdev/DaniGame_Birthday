@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>DANIEL PROTOCOL: ED-209</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@700;900&family=Press+Start+2P&family=Rajdhani:wght@600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div id="game-container">
+      <canvas id="gameCanvas"></canvas>
+
+      <div id="left-guide" class="joystick-guide">MOVER<br />ED-209</div>
+      <div id="right-guide" class="joystick-guide">APUNTAR Y<br />DISPARAR</div>
+
+      <!-- HUD Superior -->
+      <div id="hud" class="hidden">
+        <div class="hud-top-row">
+          <div class="hud-panel">
+            <div
+              style="
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                margin-bottom: 4px;
+                gap: 8px;
+              "
+            >
+              <span
+                id="lvl-badge"
+                class="pixel-font"
+                style="font-size: 9px; color: #38bdf8"
+                >EDAD: 1 AÑO</span
+              >
+              <span
+                id="kills-badge"
+                style="font-size: 11px; color: #94a3b8; font-weight: 700"
+                >💀 0</span
+              >
+            </div>
+            <div class="bar-wrapper" style="margin-bottom: 4px">
+              <div id="hp-bar" class="bar-fill"></div>
+              <div id="hp-text" class="bar-label">HP 100%</div>
+            </div>
+            <div
+              id="shield-container"
+              class="bar-wrapper hidden"
+              style="margin-bottom: 4px; height: 10px"
+            >
+              <div id="shield-bar" class="bar-fill"></div>
+              <div class="bar-label" style="font-size: 8px">ESCUDO PLASMA</div>
+            </div>
+            <div class="bar-wrapper" style="height: 10px">
+              <div id="xp-bar" class="bar-fill"></div>
+              <div id="xp-text" class="bar-label" style="font-size: 8px">
+                EXP 0%
+              </div>
+            </div>
+          </div>
+
+          <div class="hud-controls-top">
+            <button id="btn-autofire" class="icon-btn active">
+              🎯 AUTO: ON
+            </button>
+            <button id="btn-audio" class="icon-btn">🔊</button>
+          </div>
+        </div>
+
+        <div id="wave-banner">
+          <div
+            id="wave-title"
+            class="pixel-font"
+            style="font-size: 9px; color: #38bdf8"
+          >
+            SECTOR CIBERNÉTICO
+          </div>
+          <div
+            id="wave-sub"
+            style="font-size: 12px; color: #cbd5e1; font-weight: 700"
+          >
+            Sube hasta el nivel 16 para el Frenesí
+          </div>
+        </div>
+
+        <div id="boss-hud">
+          <div
+            style="
+              display: flex;
+              justify-content: space-between;
+              align-items: center;
+            "
+          >
+            <span class="pixel-font" style="font-size: 8px; color: #fca5a5"
+              >🔥 ABOMINACIÓN DE 6 BRAZOS 🔥</span
+            >
+            <span
+              id="boss-hp-pct"
+              style="font-size: 11px; font-weight: 700; color: #fecaca"
+              >100%</span
+            >
+          </div>
+          <div id="boss-hp-bar">
+            <div id="boss-hp-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="center-announcement">
+        <div
+          id="announce-main"
+          class="pixel-font"
+          style="
+            font-size: 16px;
+            color: #fbbf24;
+            text-shadow:
+              0 3px 0 #000,
+              0 0 18px rgba(251, 191, 36, 0.85);
+          "
+        ></div>
+        <div
+          id="announce-sub"
+          style="
+            font-size: 14px;
+            font-weight: 700;
+            color: #ffffff;
+            margin-top: 6px;
+            text-shadow: 0 2px 4px #000;
+          "
+        ></div>
+      </div>
+
+      <!-- PANTALLA DE INICIO -->
+      <div id="start-screen" class="overlay-screen">
+        <div class="modal-card">
+          <div
+            class="pixel-font"
+            style="font-size: 9px; color: #38bdf8; margin-bottom: 6px"
+          >
+            MISIÓN ESPECIAL DE CUMPLEAÑOS
+          </div>
+          <h1
+            class="pixel-font"
+            style="
+              font-size: 15px;
+              line-height: 1.45;
+              color: #ffffff;
+              text-shadow: 0 3px 0 #1e3a8a;
+              margin-bottom: 10px;
+            "
+          >
+            DANIEL PROTOCOL:<br /><span style="color: #fbbf24"
+              >ED-209 CYBER WAR</span
+            >
+          </h1>
+
+          <canvas
+            id="preview-canvas"
+            width="128"
+            height="128"
+            style="
+              width: 112px;
+              height: 112px;
+              margin: 0 auto 10px auto;
+              display: block;
+              border-radius: 12px;
+              border: 2px solid #1e4b8f;
+              background: #07122b;
+              image-rendering: pixelated;
+            "
+          ></canvas>
+
+          <p
+            style="
+              font-size: 14px;
+              color: #cbd5e1;
+              line-height: 1.4;
+              margin-bottom: 12px;
+            "
+          >
+            Pilota el mecha <strong style="color: #93c5fd">ED-209</strong>,
+            evoluciona tus armas hasta el nivel
+            <strong style="color: #fbbf24">16 (Frenesí)</strong> y vence las 4
+            oleadas mutantes y al
+            <strong style="color: #f87171">Jefe de 6 Brazos</strong>.
+          </p>
+
+          <div
+            style="
+              background: rgba(15, 34, 74, 0.75);
+              border: 1px solid #2563eb;
+              border-radius: 10px;
+              padding: 10px;
+              font-size: 12px;
+              color: #93c5fd;
+              margin-bottom: 14px;
+              text-align: left;
+            "
+          >
+            <div>
+              <h1>Controles</h1>
+              🕹️ <strong>Celular:</strong> Joystick izquierdo mueve •
+              Auto-apuntado activo (o usa el joystick derecho para apuntar
+              manual).
+            </div>
+            <div style="margin-top: 4px">
+              💻 <strong>PC:</strong> WASD/Flechas mueven • Ratón apunta y
+              dispara.
+            </div>
+          </div>
+
+          <button id="btn-start" class="btn-primary">▶ INICIAR MISIÓN</button>
+        </div>
+      </div>
+
+      <!-- MODAL DE SUBIDA DE NIVEL -->
+      <div id="levelup-screen" class="overlay-screen hidden">
+        <div class="modal-card" style="border-color: #fbbf24">
+          <div
+            id="levelup-title"
+            class="pixel-font"
+            style="font-size: 13px; color: #fbbf24; margin-bottom: 4px"
+          >
+            🎂 EDAD: 2 AÑOS 🎂
+          </div>
+          <div id="levelup-subtitle" style="font-size: 13px; color: #cbd5e1">
+            Elige una evolución visual y táctica para tu ED-209:
+          </div>
+          <div id="upgrade-options" class="upgrade-list"></div>
+        </div>
+      </div>
+
+      <!-- PANTALLA DE CONTINUAR -->
+      <div id="continue-screen" class="overlay-screen hidden">
+        <div class="modal-card" style="border-color: #ef4444">
+          <div
+            class="pixel-font"
+            style="font-size: 15px; color: #f87171; margin-bottom: 8px"
+          >
+            ARMADURA DAÑADA
+          </div>
+          <p style="font-size: 14px; color: #e2e8f0; margin-bottom: 14px">
+            ¡No te rindas, Daniel! Activa el protocolo de emergencia con la cruz
+            dorada y continúa exactamente donde quedaste.
+          </p>
+          <button id="btn-continue" class="btn-gold">
+            ⚡ CONTINUAR (MISMA OLEADA)
+          </button>
+        </div>
+      </div>
+
+      <!-- ESCENA FINAL DE CUMPLEAÑOS -->
+      <div id="victory-screen" class="overlay-screen hidden">
+        <div
+          class="modal-card"
+          style="
+            border-color: #fbbf24;
+            box-shadow: 0 0 35px rgba(251, 191, 36, 0.45);
+          "
+        >
+          <div
+            class="pixel-font"
+            style="font-size: 10px; color: #34d399; margin-bottom: 8px"
+          >
+            ★ AMENAZA ELIMINADA • MISIÓN CUMPLIDA ★
+          </div>
+
+          <canvas id="victory-canvas" width="240" height="135"></canvas>
+
+          <div class="scroll-box">
+            <div id="chinese-text" class="chinese-font chinese-msg">
+              丹尼尔，就像在这个游戏中一样，你的生活仍将充满挑战，你的使命永远是克服并战胜它们。生日快乐！
+            </div>
+            <div id="spanish-text" class="spanish-msg hidden">
+              "Daniel, así como en este juego, tu vida seguirá llena de retos,
+              tu deber siempre será superarlos y vencer. ¡Feliz cumpleaños!"
+            </div>
+          </div>
+
+          <button
+            id="btn-translate"
+            class="btn-gold"
+            style="margin-bottom: 10px"
+          >
+            🌐 TRADUCIR AL ESPAÑOL
+          </button>
+          <button
+            id="btn-restart"
+            class="icon-btn"
+            style="width: 100%; padding: 10px; justify-content: center"
+          >
+            ↻ JUGAR DE NUEVO
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <script src="./mechanichs.js"></script>
+  </body>
+</html>
